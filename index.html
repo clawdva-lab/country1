@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RUSHworld — AI Prediction Markets on Base</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#070a10;--s1:#0c0f18;--s2:#111520;--s3:#181c2a;
+  --b1:#ffffff0d;--b2:#ffffff18;--b3:#ffffff28;
+  --accent:#00e5a0;--accent2:#00e5a018;--agl:#00e5a040;
+  --orange:#ff6b35;--org2:#ff6b3518;
+  --gold:#f0b429;--gld2:#f0b42918;
+  --blue:#4d9fff;--red:#ff4d6a;--green:#00e5a0;
+  --t1:#eef0f5;--t2:#8891a4;--t3:#4a5568;
+  --mono:'JetBrains Mono',monospace;--sans:'Syne',sans-serif;
+  --r4:4px;--r8:8px;--r12:12px;--r16:16px;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--t1);font-family:var(--sans);font-size:14px}
+::-webkit-scrollbar{width:3px}::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
+
+/* APP SHELL */
+#app{display:flex;flex-direction:column;height:100vh}
+
+/* HEADER */
+#hdr{
+  height:54px;display:flex;align-items:center;gap:10px;padding:0 18px;
+  background:var(--s1);border-bottom:1px solid var(--b1);flex-shrink:0;z-index:20;
+}
+.logo{font-size:19px;font-weight:800;letter-spacing:-0.5px}
+.logo em{color:var(--accent);font-style:normal}
+.chain-pill{
+  display:flex;align-items:center;gap:5px;
+  background:var(--s2);border:1px solid var(--b1);
+  padding:4px 9px;border-radius:6px;font-family:var(--mono);font-size:10px;color:var(--t2);
+}
+.chain-dot{width:6px;height:6px;border-radius:50%;background:#0052ff;box-shadow:0 0 5px #0052ff90}
+.hstats{display:flex;margin-left:auto;margin-right:10px}
+.hs{padding:0 14px;border-right:1px solid var(--b1);display:flex;flex-direction:column;justify-content:center}
+.hs:last-child{border:none}
+.hs-l{font-size:9px;font-family:var(--mono);color:var(--t3);letter-spacing:.7px;text-transform:uppercase}
+.hs-v{font-size:12px;font-weight:600;margin-top:2px}
+#wbtn{
+  display:flex;align-items:center;gap:7px;padding:7px 13px;
+  border-radius:var(--r8);font-family:var(--mono);font-size:11px;font-weight:500;
+  cursor:pointer;border:none;transition:all .2s;background:var(--accent);color:#000;
+}
+#wbtn:hover{background:#00ffbe}
+#wbtn.conn{background:var(--s2);color:var(--accent);border:1px solid var(--agl)}
+#wbtn.conn:hover{background:var(--s3)}
+.wdot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* PROGRESS */
+#rbar{height:2px;background:var(--s2);flex-shrink:0}
+#rprog{height:100%;background:linear-gradient(90deg,var(--accent),var(--orange));transition:width 1s linear;width:65%}
+
+/* BODY */
+#body{display:flex;flex:1;overflow:hidden}
+
+/* MAP */
+#mwrap{flex:1;position:relative;overflow:hidden;background:#040609}
+
+/* The map SVG */
+#msvg{width:100%;height:100%;display:block;cursor:grab}
+#msvg:active{cursor:grabbing}
+
+/* Map grid background */
+.map-grid{stroke:#0d1420;stroke-width:0.5;fill:none}
+
+/* Country paths */
+.cp{transition:filter .15s;stroke-linejoin:round;stroke-linecap:round}
+.cp:hover{filter:brightness(2)}
+.cp.sel{stroke:var(--accent)!important;stroke-width:2!important;filter:brightness(1.8)}
+
+/* Map overlays */
+#moverlay{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.mpill{
+  display:flex;align-items:center;gap:7px;
+  background:rgba(4,6,9,.85);border:1px solid var(--b2);backdrop-filter:blur(8px);
+  padding:7px 11px;border-radius:var(--r8);font-family:var(--mono);font-size:10px;pointer-events:all;
+}
+.live-dot{width:6px;height:6px;border-radius:50%;background:#ff4d6a;animation:blink 1s infinite;flex-shrink:0}
+.mctrl{display:flex;flex-direction:column;gap:5px;pointer-events:all}
+.mcb{
+  width:30px;height:30px;background:rgba(4,6,9,.85);border:1px solid var(--b2);
+  color:var(--t1);font-size:15px;cursor:pointer;border-radius:var(--r8);
+  display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px);
+  transition:all .15s;
+}
+.mcb:hover{background:var(--s3)}
+#legend{
+  position:absolute;bottom:14px;left:14px;
+  display:flex;gap:10px;flex-wrap:wrap;
+  background:rgba(4,6,9,.8);border:1px solid var(--b1);backdrop-filter:blur(8px);
+  padding:7px 11px;border-radius:var(--r8);
+}
+.leg{display:flex;align-items:center;gap:5px;font-size:9px;color:var(--t2);font-family:var(--mono)}
+.ld{width:9px;height:9px;border-radius:2px}
+
+/* Tooltip */
+#tip{
+  position:absolute;background:var(--s2);border:1px solid var(--b2);
+  border-radius:var(--r8);padding:9px 13px;pointer-events:none;
+  opacity:0;z-index:20;min-width:155px;transition:opacity .12s;
+}
+#tip.on{opacity:1}
+.tn{font-size:12px;font-weight:600;margin-bottom:5px}
+.tr{display:flex;justify-content:space-between;gap:18px;font-size:10px;color:var(--t2);font-family:var(--mono);margin-top:2px}
+.tv{color:var(--t1)}
+
+/* SIDEBAR */
+#sb{
+  width:310px;flex-shrink:0;
+  background:var(--s1);border-left:1px solid var(--b1);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.tabs{display:flex;border-bottom:1px solid var(--b1);flex-shrink:0}
+.tab{
+  flex:1;padding:11px 0;text-align:center;
+  font-size:9px;font-family:var(--mono);color:var(--t3);
+  cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;
+  letter-spacing:.5px;text-transform:uppercase;
+}
+.tab:hover{color:var(--t2)}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent)}
+.pane{display:none;flex:1;overflow-y:auto;flex-direction:column}
+.pane.on{display:flex}
+.sec{
+  padding:10px 14px 7px;
+  font-size:9px;font-family:var(--mono);color:var(--t3);
+  text-transform:uppercase;letter-spacing:.8px;
+  border-bottom:1px solid var(--b1);flex-shrink:0;
+  display:flex;justify-content:space-between;align-items:center;
+}
+.sc{background:var(--s2);border:1px solid var(--b1);padding:2px 6px;border-radius:3px;font-size:9px;color:var(--t2)}
+
+/* MARKET CARDS */
+.mc{padding:12px 14px;border-bottom:1px solid var(--b1);cursor:pointer;transition:all .15s}
+.mc:hover{background:var(--s2)}
+.mc.on{background:var(--accent2);border-left:2px solid var(--accent)}
+.mc-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+.mc-fi{display:flex;align-items:center;gap:7px}
+.mc-fl{font-size:17px;line-height:1}
+.mc-nm{font-size:12px;font-weight:600}
+.mc-cm{font-size:9px;color:var(--t3);font-family:var(--mono);margin-top:1px}
+.ph{font-size:9px;font-family:var(--mono);font-weight:700;padding:2px 7px;border-radius:3px;letter-spacing:.3px}
+.ph.open{background:rgba(0,229,160,.1);color:var(--accent);border:1px solid rgba(0,229,160,.2)}
+.ph.locked{background:rgba(240,180,41,.1);color:var(--gold);border:1px solid rgba(240,180,41,.2)}
+.ph.resolved{background:rgba(74,85,104,.15);color:var(--t3);border:1px solid var(--b1)}
+.bb{height:3px;border-radius:1.5px;overflow:hidden;background:var(--s3);display:flex;margin:7px 0 4px}
+.bbu{background:var(--accent)}
+.bbo{background:var(--orange)}
+.mf{display:flex;justify-content:space-between;align-items:center}
+.mp{font-size:10px;font-family:var(--mono);color:var(--gold)}
+.ms{font-size:10px;font-family:var(--mono);color:var(--t3)}
+
+/* DETAIL PANEL */
+#dp{flex:1;overflow-y:auto;display:flex;flex-direction:column}
+.hero{padding:18px 14px 14px;border-bottom:1px solid var(--b1)}
+.hfl{font-size:34px;margin-bottom:9px}
+.hti{font-size:17px;font-weight:700;margin-bottom:3px}
+.hsu{font-size:10px;font-family:var(--mono);color:var(--t3)}
+.ig{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px 14px;border-bottom:1px solid var(--b1)}
+.ic{background:var(--s2);border:1px solid var(--b1);border-radius:var(--r8);padding:9px 11px}
+.il{font-size:9px;font-family:var(--mono);color:var(--t3);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px}
+.iv{font-size:13px;font-weight:600;font-family:var(--mono)}
+
+/* BET SECTION */
+.bs{padding:12px 14px;border-bottom:1px solid var(--b1)}
+.bst{font-size:9px;font-family:var(--mono);color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.mbn{background:var(--s2);border:1px solid var(--b1);border-radius:var(--r8);padding:9px 11px;margin-bottom:10px}
+.mbr{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+.mbc{font-size:10px;font-family:var(--mono);color:var(--t2)}
+.mbt{font-size:9px;font-family:var(--mono);color:var(--t3)}
+.tv2{color:var(--accent)}
+.bcs{display:flex;gap:7px;margin-bottom:9px}
+.bco{
+  flex:1;padding:9px 0;text-align:center;cursor:pointer;
+  border-radius:var(--r8);border:1px solid;font-family:var(--mono);
+  font-size:10px;font-weight:700;letter-spacing:.3px;transition:all .2s;
+}
+.bu{border-color:rgba(0,229,160,.2);color:var(--accent)}
+.bu:hover,.bu.on{background:rgba(0,229,160,.1);border-color:var(--accent)}
+.bov{border-color:rgba(255,107,53,.2);color:var(--orange)}
+.bov:hover,.bov.on{background:rgba(255,107,53,.1);border-color:var(--orange)}
+.bv{font-size:8px;opacity:.6;font-weight:400;display:block;margin-top:2px}
+.qbs{display:flex;gap:5px;margin-bottom:8px}
+.qb{
+  flex:1;padding:4px 0;text-align:center;cursor:pointer;
+  background:var(--s2);border:1px solid var(--b1);
+  border-radius:var(--r4);font-size:9px;font-family:var(--mono);color:var(--t2);
+  transition:all .15s;
+}
+.qb:hover{border-color:var(--b2);color:var(--t1)}
+.iw{position:relative;margin-bottom:7px}
+.ei{
+  width:100%;background:var(--s2);border:1px solid var(--b1);
+  color:var(--t1);padding:9px 44px 9px 11px;
+  font-family:var(--mono);font-size:13px;border-radius:var(--r8);transition:border .15s;
+}
+.ei:focus{outline:none;border-color:var(--agl)}
+.ei::placeholder{color:var(--t3)}
+.es{position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:10px;font-family:var(--mono);color:var(--t3)}
+.pe{display:flex;justify-content:space-between;font-size:9px;font-family:var(--mono);color:var(--t3);margin-bottom:9px}
+.pv{color:var(--green)}
+
+/* BUTTONS */
+.btn{width:100%;padding:10px;border-radius:var(--r8);font-family:var(--mono);font-size:11px;font-weight:700;cursor:pointer;transition:all .2s;border:none;letter-spacing:.3px}
+.btn-p{background:var(--accent);color:#000}.btn-p:hover{background:#00ffc0;transform:translateY(-1px)}
+.btn-o{background:transparent;color:var(--accent);border:1px solid rgba(0,229,160,.25)}.btn-o:hover{background:var(--accent2)}
+.btn-r{background:var(--orange);color:#000}.btn-r:hover{background:#ff8555}
+.btn-g{background:var(--s2);color:var(--t2);border:1px solid var(--b1)}.btn-g:hover{background:var(--s3);color:var(--t1)}
+.btn-sm{padding:6px 11px;font-size:9px;width:auto}
+.bic{display:flex;align-items:center;justify-content:center;gap:7px}
+.fn{font-size:9px;font-family:var(--mono);color:var(--t3);text-align:center;margin-top:5px}
+
+/* HARBERGER */
+.hs2{padding:12px 14px}
+.ht{font-size:9px;font-family:var(--mono);color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.ag{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px}
+.ac{background:var(--s2);border:1px solid var(--b1);border-radius:var(--r8);padding:9px;cursor:pointer;transition:all .15s}
+.ac:hover{border-color:var(--b2);background:var(--s3)}
+.ai{font-size:15px;margin-bottom:5px}
+.an{font-size:10px;font-weight:600;margin-bottom:2px}
+.ad{font-size:8px;color:var(--t3);font-family:var(--mono);line-height:1.4}
+
+/* PORTFOLIO */
+.ps{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px 14px;border-bottom:1px solid var(--b1)}
+.pc{background:var(--s2);border:1px solid var(--b1);border-radius:var(--r8);padding:9px 11px}
+.pl{font-size:9px;font-family:var(--mono);color:var(--t3);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px}
+.pv2{font-size:15px;font-weight:700;font-family:var(--mono)}
+.psb{font-size:8px;color:var(--t3);font-family:var(--mono);margin-top:2px}
+.hc{margin:0 14px 7px;background:var(--s2);border:1px solid var(--b1);border-radius:var(--r8);padding:11px}
+.hct{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+.hcl{font-size:10px;font-family:var(--mono);color:var(--t3);margin-bottom:3px}
+.hcv{font-size:11px;color:var(--t2)}
+.hcf{font-size:12px;font-weight:600;font-family:var(--mono);color:var(--green)}
+
+/* CONNECT PROMPT */
+.cp2{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px;text-align:center}
+.cpi{width:52px;height:52px;border-radius:12px;background:var(--s2);border:1px solid var(--b1);display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:14px}
+.cpt{font-size:14px;font-weight:700;margin-bottom:5px}
+.cps{font-size:10px;color:var(--t3);font-family:var(--mono);line-height:1.6;margin-bottom:18px}
+
+/* EMPTY */
+.empty{padding:28px 14px;text-align:center;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.emi{font-size:30px;margin-bottom:10px}
+.emt{font-size:12px;font-weight:600;margin-bottom:5px}
+.ems{font-size:10px;color:var(--t3);font-family:var(--mono);line-height:1.6}
+
+/* WALLET MODAL */
+#wmod{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;display:none;align-items:center;justify-content:center;backdrop-filter:blur(5px)}
+#wmod.on{display:flex}
+.mod{background:var(--s1);border:1px solid var(--b2);border-radius:var(--r16);padding:26px;width:350px;max-width:92vw;position:relative}
+.mod-t{font-size:17px;font-weight:700;margin-bottom:5px}
+.mod-s{font-size:10px;font-family:var(--mono);color:var(--t3);margin-bottom:22px;line-height:1.5}
+.mod-x{position:absolute;top:14px;right:14px;width:26px;height:26px;border-radius:var(--r4);background:var(--s2);border:1px solid var(--b1);color:var(--t2);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px}
+.mod-x:hover{color:var(--t1)}
+.wopts{display:flex;flex-direction:column;gap:7px}
+.wo{display:flex;align-items:center;gap:11px;padding:12px 14px;border-radius:var(--r12);background:var(--s2);border:1px solid var(--b1);cursor:pointer;transition:all .2s}
+.wo:hover{border-color:var(--b2);background:var(--s3)}
+.woi{width:34px;height:34px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:19px;background:var(--s3);flex-shrink:0}
+.won{font-size:12px;font-weight:600}
+.wos{font-size:9px;font-family:var(--mono);color:var(--t3)}
+.woa{margin-left:auto;color:var(--t3)}
+.div{height:1px;background:var(--b1);margin:14px 0}
+.wnote{font-size:9px;font-family:var(--mono);color:var(--t3);text-align:center;line-height:1.5}
+
+/* TX MODAL */
+#txmod{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:101;display:none;align-items:center;justify-content:center;backdrop-filter:blur(5px)}
+#txmod.on{display:flex}
+.tx-m{background:var(--s1);border:1px solid var(--b2);border-radius:var(--r16);padding:26px;width:310px;max-width:92vw;text-align:center}
+.tx-sp{width:44px;height:44px;border:3px solid var(--b2);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tx-t{font-size:16px;font-weight:700;margin-bottom:5px}
+.tx-s{font-size:10px;font-family:var(--mono);color:var(--t3);line-height:1.5;margin-bottom:10px}
+.tx-h{font-size:9px;font-family:var(--mono);color:var(--t3);word-break:break-all;margin-bottom:14px}
+.tx-h a{color:var(--accent)}
+
+/* TOAST */
+#toasts{position:fixed;bottom:22px;right:22px;z-index:200;display:flex;flex-direction:column;gap:7px;align-items:flex-end}
+.ti{
+  display:flex;align-items:center;gap:9px;
+  background:var(--s2);border:1px solid var(--b2);border-radius:var(--r8);
+  padding:9px 13px;font-family:var(--mono);font-size:10px;max-width:270px;
+  animation:tIn .25s ease;
+}
+@keyframes tIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.ti.success{border-left:3px solid var(--accent)}
+.ti.error{border-left:3px solid var(--red)}
+.ti.info{border-left:3px solid var(--blue)}
+.tic{font-size:13px;flex-shrink:0}
+
+/* INPUT GROUP */
+.igl{font-size:9px;font-family:var(--mono);color:var(--t3);margin-bottom:4px}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- HEADER -->
+<div id="hdr">
+  <div>
+    <div class="logo">RUSH<em>world</em></div>
+  </div>
+  <div class="chain-pill">
+    <div class="chain-dot"></div>
+    Base Mainnet
+  </div>
+  <div class="hstats">
+    <div class="hs"><div class="hs-l">Volume</div><div class="hs-v" style="color:var(--gold)">847 ETH</div></div>
+    <div class="hs"><div class="hs-l">Claimed</div><div class="hs-v" style="color:var(--accent)" id="h-cl">22/195</div></div>
+    <div class="hs"><div class="hs-l">Pool</div><div class="hs-v" style="color:var(--green)">12.4 ETH</div></div>
+    <div class="hs"><div class="hs-l">Round</div><div class="hs-v" id="h-tm" style="font-family:var(--mono)">14:32</div></div>
+  </div>
+  <button id="wbtn" onclick="openW()">⬡ Connect Wallet</button>
+</div>
+<div id="rbar"><div id="rprog"></div></div>
+
+<!-- BODY -->
+<div id="body">
+
+<!-- MAP PANEL -->
+<div id="mwrap">
+  <svg id="msvg" viewBox="0 0 1000 500" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <pattern id="grid" width="50" height="25" patternUnits="userSpaceOnUse">
+        <path d="M 50 0 L 0 0 0 25" fill="none" stroke="#0d1520" stroke-width="0.5"/>
+      </pattern>
+    </defs>
+    <!-- Ocean -->
+    <rect width="1000" height="500" fill="#040810"/>
+    <!-- Grid -->
+    <rect width="1000" height="500" fill="url(#grid)"/>
+    <!-- Countries will be injected here -->
+    <g id="cg"></g>
+    <!-- Country labels -->
+    <g id="lg" font-family="JetBrains Mono,monospace" font-size="8" fill="#ffffff40" text-anchor="middle"></g>
+  </svg>
+
+  <!-- Overlays -->
+  <div id="moverlay">
+    <div class="mpill">
+      <div class="live-dot"></div>
+      <span style="color:var(--t2)">YOLOv8 ·</span>
+      <span id="lvc" style="font-weight:700">247 vehicles</span>
+    </div>
+    <div class="mctrl">
+      <button class="mcb" onclick="mzoom(1.4)" title="Zoom in">+</button>
+      <button class="mcb" onclick="mzoom(.714)" title="Zoom out">−</button>
+      <button class="mcb" onclick="mreset()" title="Reset">⊙</button>
+    </div>
+  </div>
+
+  <div id="legend">
+    <div class="leg"><div class="ld" style="background:#0d1a2a"></div>Unclaimed</div>
+    <div class="leg"><div class="ld" style="background:#0d2e20"></div>Owned</div>
+    <div class="leg"><div class="ld" style="background:#00e5a0"></div>Active Market</div>
+    <div class="leg"><div class="ld" style="background:#c07800"></div>Your Tile</div>
+  </div>
+
+  <div id="tip">
+    <div class="tn" id="tn"></div>
+    <div class="tr"><span>Price</span><span class="tv" id="tpr"></span></div>
+    <div class="tr"><span>Status</span><span class="tv" id="tst"></span></div>
+    <div class="tr"><span>Pool</span><span class="tv" id="tpo"></span></div>
+  </div>
+</div>
+
+<!-- SIDEBAR -->
+<div id="sb">
+  <div class="tabs">
+    <div class="tab on" onclick="stab('markets',this)">Markets</div>
+    <div class="tab" onclick="stab('country',this)">Country</div>
+    <div class="tab" onclick="stab('portfolio',this)">Portfolio</div>
+  </div>
+
+  <!-- MARKETS -->
+  <div id="pane-markets" class="pane on">
+    <div class="sec">Live Markets <span class="sc" id="mkc">0</span></div>
+    <div id="mlist" style="flex:1;overflow-y:auto"></div>
+  </div>
+
+  <!-- COUNTRY -->
+  <div id="pane-country" class="pane">
+    <div id="dp">
+      <div class="empty">
+        <div class="emi">🌍</div>
+        <div class="emt">Select a Country</div>
+        <div class="ems">Click any country on the map to view details, place bets, or claim it as your revenue tile.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PORTFOLIO -->
+  <div id="pane-portfolio" class="pane">
+    <div id="pp">
+      <div class="cp2">
+        <div class="cpi">💼</div>
+        <div class="cpt">Connect Your Wallet</div>
+        <div class="cps">Connect to Base Mainnet to view your tiles, fees, and betting history.</div>
+        <button class="btn btn-p bic" onclick="openW()">⬡ Connect Wallet</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /body -->
+</div><!-- /app -->
+
+<!-- WALLET MODAL -->
+<div id="wmod" onclick="wmodClick(event)">
+<div class="mod">
+  <button class="mod-x" onclick="closeW()">✕</button>
+  <div class="mod-t">Connect Wallet</div>
+  <div class="mod-s">Connect to Base Mainnet (8453) to bet and claim country tiles as revenue assets.</div>
+  <div class="wopts">
+    <div class="wo" onclick="doConnect('metamask')">
+      <div class="woi">🦊</div>
+      <div><div class="won">MetaMask</div><div class="wos">Browser Extension</div></div>
+      <div class="woa">›</div>
+    </div>
+    <div class="wo" onclick="doConnect('coinbase')">
+      <div class="woi" style="background:#0052ff22">🔵</div>
+      <div><div class="won">Coinbase Wallet</div><div class="wos">Smart Wallet · Base Native</div></div>
+      <div class="woa">›</div>
+    </div>
+    <div class="wo" onclick="doConnect('injected')">
+      <div class="woi" style="background:#7c3aed22">🌐</div>
+      <div><div class="won">Any Browser Wallet</div><div class="wos">Injected Web3 Provider</div></div>
+      <div class="woa">›</div>
+    </div>
+  </div>
+  <div class="div"></div>
+  <div class="wnote">By connecting you agree to the Terms of Service.<br>Ensure your wallet is set to Base Mainnet.</div>
+</div>
+</div>
+
+<!-- TX MODAL -->
+<div id="txmod">
+<div class="tx-m">
+  <div class="tx-sp" id="txsp"></div>
+  <div class="tx-t" id="txt">Processing</div>
+  <div class="tx-s" id="txs">Confirm in your wallet...</div>
+  <div class="tx-h" id="txh"></div>
+  <button class="btn btn-g" onclick="closeTx()">Close</button>
+</div>
+</div>
+
+<!-- TOASTS -->
+<div id="toasts"></div>
+
+<script>
+/* ── CONFIG ─────────────────────────────────────────────── */
+const BASE_ID = 8453;
+const BASE_RPC = 'https://mainnet.base.org';
+const SCAN = 'https://basescan.org';
+const CONTRACT = '0x0000000000000000000000000000000000000000';
+const ABI = [
+  'function claimCountry(uint256 id,uint256 price) payable',
+  'function placeBet(uint256 id,bool under) payable',
+  'function buyout(uint256 id) payable',
+  'function claimFees() external',
+  'function setPrice(uint256 id,uint256 price) payable',
+];
+
+/* ── COUNTRY DATA ────────────────────────────────────────── */
+const CDATA = [
+  {id:840,name:"United States",flag:"🇺🇸",price:"0.50",market:"I-80 Chicago",phase:"OPEN",pool:"4.2",under:62,over:38,thr:312,owned:false,you:false},
+  {id:124,name:"Canada",flag:"🇨🇦",price:"0.28",market:"Trans-Canada Hwy",phase:"OPEN",pool:"1.1",under:65,over:35,thr:98,owned:false,you:false},
+  {id:484,name:"Mexico",flag:"🇲🇽",price:"0.18",market:"CDMX Periférico",phase:"OPEN",pool:"0.7",under:55,over:45,thr:210,owned:true,you:true},
+  {id:76,name:"Brazil",flag:"🇧🇷",price:"0.20",market:"SP Marginal",phase:"OPEN",pool:"0.9",under:70,over:30,thr:145,owned:true,you:true},
+  {id:32,name:"Argentina",flag:"🇦🇷",price:"0.15",market:null,phase:null,pool:"0",under:50,over:50,thr:120,owned:false,you:false},
+  {id:826,name:"United Kingdom",flag:"🇬🇧",price:"0.38",market:"M25 London",phase:"LOCKED",pool:"2.8",under:52,over:48,thr:190,owned:true,you:false},
+  {id:250,name:"France",flag:"🇫🇷",price:"0.32",market:"A6 Paris",phase:"LOCKED",pool:"1.9",under:60,over:40,thr:165,owned:false,you:false},
+  {id:276,name:"Germany",flag:"🇩🇪",price:"0.35",market:"A9 Munich",phase:"RESOLVED",pool:"2.3",under:55,over:45,thr:220,owned:true,you:false},
+  {id:380,name:"Italy",flag:"🇮🇹",price:"0.29",market:"A1 Rome",phase:"OPEN",pool:"1.4",under:53,over:47,thr:175,owned:false,you:false},
+  {id:724,name:"Spain",flag:"🇪🇸",price:"0.27",market:null,phase:null,pool:"0",under:50,over:50,thr:140,owned:false,you:false},
+  {id:643,name:"Russia",flag:"🇷🇺",price:"0.22",market:null,phase:null,pool:"0",under:50,over:50,thr:175,owned:false,you:false},
+  {id:792,name:"Turkey",flag:"🇹🇷",price:"0.20",market:null,phase:null,pool:"0",under:50,over:50,thr:150,owned:false,you:false},
+  {id:818,name:"Egypt",flag:"🇪🇬",price:"0.18",market:null,phase:null,pool:"0",under:50,over:50,thr:130,owned:false,you:false},
+  {id:566,name:"Nigeria",flag:"🇳🇬",price:"0.15",market:null,phase:null,pool:"0",under:50,over:50,thr:95,owned:false,you:false},
+  {id:710,name:"South Africa",flag:"🇿🇦",price:"0.15",market:null,phase:null,pool:"0",under:50,over:50,thr:88,owned:false,you:false},
+  {id:682,name:"Saudi Arabia",flag:"🇸🇦",price:"0.20",market:null,phase:null,pool:"0",under:50,over:50,thr:130,owned:false,you:false},
+  {id:356,name:"India",flag:"🇮🇳",price:"0.30",market:"Mumbai Expressway",phase:"OPEN",pool:"1.8",under:58,over:42,thr:195,owned:false,you:false},
+  {id:156,name:"China",flag:"🇨🇳",price:"0.40",market:"Beijing Ring Rd",phase:"LOCKED",pool:"3.1",under:45,over:55,thr:280,owned:true,you:false},
+  {id:392,name:"Japan",flag:"🇯🇵",price:"0.45",market:"Shinjuku Bypass",phase:"OPEN",pool:"3.7",under:48,over:52,thr:340,owned:false,you:false},
+  {id:410,name:"South Korea",flag:"🇰🇷",price:"0.30",market:null,phase:null,pool:"0",under:50,over:50,thr:260,owned:true,you:false},
+  {id:702,name:"Singapore",flag:"🇸🇬",price:"0.40",market:"PIE Singapore",phase:"OPEN",pool:"2.1",under:44,over:56,thr:380,owned:false,you:false},
+  {id:36,name:"Australia",flag:"🇦🇺",price:"0.25",market:null,phase:null,pool:"0",under:50,over:50,thr:120,owned:false,you:false},
+];
+
+/* ── INLINE SVG PATHS (equirectangular 1000×500) ────────── */
+/* Each path is a simplified polygon for the country on a 0-1000 x 0-500 canvas
+   lon → x: (lon + 180) / 360 * 1000
+   lat → y: (90 - lat) / 180 * 500 */
+const PATHS = {
+  840:"M156,155 L258,150 L265,168 L263,195 L235,208 L182,208 L158,192 Z",
+  124:"M133,97 L268,95 L270,152 L258,152 L156,155 L133,138 Z",
+  484:"M158,208 L235,208 L232,235 L198,252 L165,242 L158,222 Z",
+  76: "M258,268 L342,265 L355,298 L345,348 L308,362 L268,352 L248,315 Z",
+  32: "M265,352 L308,362 L302,418 L282,442 L262,418 L258,390 Z",
+  826:"M458,145 L476,142 L480,162 L470,170 L456,162 Z",
+  250:"M464,168 L492,164 L498,180 L488,194 L472,192 L462,182 Z",
+  276:"M492,158 L518,155 L520,172 L505,180 L490,175 L490,162 Z",
+  380:"M498,178 L514,175 L520,195 L512,212 L500,198 L494,186 Z",
+  724:"M458,185 L492,182 L492,200 L472,208 L452,200 Z",
+  643:"M508,98 L792,95 L795,172 L748,178 L600,172 L522,158 L508,130 Z",
+  792:"M528,185 L578,182 L582,202 L560,210 L528,205 Z",
+  818:"M528,218 L565,218 L565,248 L528,248 Z",
+  566:"M478,258 L518,255 L520,285 L490,292 L474,280 Z",
+  710:"M502,330 L548,328 L550,368 L528,378 L500,365 Z",
+  682:"M560,210 L608,208 L612,238 L580,252 L558,240 Z",
+  356:"M618,218 L668,215 L672,268 L650,288 L622,272 L614,248 Z",
+  156:"M662,152 L762,148 L770,218 L738,230 L680,228 L658,200 Z",
+  392:"M752,165 L778,160 L782,188 L768,200 L750,190 Z",
+  410:"M740,185 L760,182 L762,202 L745,208 L738,200 Z",
+  702:"M716,276 L728,276 L728,290 L716,290 Z",
+  36: "M705,298 L805,295 L815,358 L778,378 L718,370 L698,342 Z",
+};
+
+/* Centroids for labels */
+const CENTS = {
+  840:[210,180],124:[200,125],484:[196,230],76:[300,315],32:[285,395],
+  826:[467,157],250:[480,180],276:[505,168],380:[507,195],724:[472,196],
+  643:[650,140],792:[555,196],818:[546,233],566:[498,272],710:[525,352],
+  682:[585,230],356:[643,252],156:[714,190],392:[765,180],410:[750,195],
+  702:[722,282],36:[755,338],
+};
+
+/* ── STATE ───────────────────────────────────────────────── */
+let S = {wallet:null,addr:null,bal:null,prov:null,sign:null,sel:null,bet:null,amt:''};
+let vt=0, vh=0, vsc=1;
+
+/* ── MAP RENDER ──────────────────────────────────────────── */
+function buildMap(){
+  const cg=document.getElementById('cg');
+  const lg=document.getElementById('lg');
+  cg.innerHTML=''; lg.innerHTML='';
+  CDATA.forEach(c=>{
+    const p=PATHS[c.id]; if(!p) return;
+    const fill=c.you?'#2a1a00':c.phase==='OPEN'&&c.owned?'#0a2e1e':c.owned?'#0d2235':'#0d1a2a';
+    const stroke=c.you?'#c07800':c.phase==='OPEN'?'#00e5a055':c.owned?'#1a4535':'#182235';
+    const sw=c.you||c.phase==='OPEN'?1:0.5;
+    const el=document.createElementNS('http://www.w3.org/2000/svg','path');
+    el.setAttribute('d',p);
+    el.setAttribute('fill',fill);
+    el.setAttribute('stroke',stroke);
+    el.setAttribute('stroke-width',sw);
+    el.setAttribute('class','cp');
+    el.setAttribute('data-id',c.id);
+    el.style.cursor='pointer';
+    el.addEventListener('mouseover',ev=>tipShow(ev,c));
+    el.addEventListener('mousemove',ev=>tipMove(ev));
+    el.addEventListener('mouseout',()=>tipHide());
+    el.addEventListener('click',()=>selCountry(c));
+    cg.appendChild(el);
+
+    // Label
+    const ct=CENTS[c.id]; if(!ct) return;
+    const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',ct[0]); t.setAttribute('y',ct[1]);
+    t.textContent=c.flag;
+    t.style.fontSize='10px'; t.style.cursor='pointer';
+    t.addEventListener('click',()=>selCountry(c));
+    lg.appendChild(t);
+  });
+}
+
+/* Pan/zoom state */
+let px=0,py=0,sc=1,drag=false,ox=0,oy=0,pox=0,poy=0;
+function applyTransform(){
+  document.getElementById('cg').setAttribute('transform',`translate(${px},${py}) scale(${sc})`);
+  document.getElementById('lg').setAttribute('transform',`translate(${px},${py}) scale(${sc})`);
+}
+const svg=document.getElementById('msvg');
+svg.addEventListener('mousedown',e=>{if(e.button!==0)return;drag=true;ox=e.clientX;oy=e.clientY;pox=px;poy=py});
+window.addEventListener('mousemove',e=>{if(!drag)return;px=pox+(e.clientX-ox)/sc;py=poy+(e.clientY-oy)/sc;applyTransform()});
+window.addEventListener('mouseup',()=>{drag=false});
+svg.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const f=e.deltaY<0?1.15:0.87;
+  const svgR=svg.getBoundingClientRect();
+  const mx=(e.clientX-svgR.left)/svgR.width*1000;
+  const my=(e.clientY-svgR.top)/svgR.height*500;
+  px=(px-mx)*f+mx; py=(py-my)*f+my; sc=Math.min(10,Math.max(1,sc*f));
+  applyTransform();
+},{passive:false});
+function mzoom(f){
+  px=(px-500)*f+500; py=(py-250)*f+250;
+  sc=Math.min(10,Math.max(1,sc*f)); applyTransform();
+}
+function mreset(){px=0;py=0;sc=1;applyTransform();}
+
+/* ── TOOLTIP ─────────────────────────────────────────────── */
+function tipShow(e,c){
+  document.getElementById('tn').textContent=c.flag+' '+c.name;
+  document.getElementById('tpr').textContent=c.owned?c.price+' ETH':'Unclaimed';
+  document.getElementById('tst').textContent=c.phase||'No market';
+  document.getElementById('tpo').textContent=parseFloat(c.pool)>0?c.pool+' ETH':'—';
+  const t=document.getElementById('tip'); t.classList.add('on'); tipMove(e);
+}
+function tipMove(e){
+  const r=document.getElementById('mwrap').getBoundingClientRect();
+  const t=document.getElementById('tip');
+  let x=e.clientX-r.left+12, y=e.clientY-r.top+12;
+  if(x+170>r.width)x-=185; if(y+95>r.height)y-=105;
+  t.style.left=x+'px'; t.style.top=y+'px';
+}
+function tipHide(){document.getElementById('tip').classList.remove('on')}
+
+/* ── SELECT COUNTRY ──────────────────────────────────────── */
+function selCountry(c){
+  S.sel=c; S.bet=null; S.amt='';
+  // Highlight
+  document.querySelectorAll('.cp').forEach(el=>el.classList.remove('sel'));
+  const el=document.querySelector(`.cp[data-id="${c.id}"]`);
+  if(el){el.classList.add('sel');el.parentNode.appendChild(el);}
+  renderDetail(c);
+  stab('country',document.querySelectorAll('.tab')[1]);
+  renderMarkets();
+}
+
+/* ── MARKETS LIST ────────────────────────────────────────── */
+function renderMarkets(){
+  const active=CDATA.filter(c=>c.market);
+  document.getElementById('mkc').textContent=active.filter(c=>c.phase==='OPEN').length+' open';
+  document.getElementById('mlist').innerHTML=active.map(c=>`
+    <div class="mc${S.sel?.id===c.id?' on':''}" onclick="selCountry(CDATA.find(x=>x.id===${c.id}))">
+      <div class="mc-top">
+        <div class="mc-fi">
+          <div class="mc-fl">${c.flag}</div>
+          <div><div class="mc-nm">${c.name}</div><div class="mc-cm">${c.market}</div></div>
+        </div>
+        <span class="ph ${(c.phase||'').toLowerCase()}">${c.phase}</span>
+      </div>
+      <div class="bb"><div class="bbu" style="width:${c.under}%"></div><div class="bbo" style="width:${c.over}%"></div></div>
+      <div class="mf">
+        <span class="ms" style="color:var(--accent)">↓${c.under}%</span>
+        <span class="mp">${c.pool} ETH</span>
+        <span class="ms" style="color:var(--orange)">↑${c.over}%</span>
+      </div>
+    </div>`).join('');
+}
+
+/* ── COUNTRY DETAIL ──────────────────────────────────────── */
+function renderDetail(c){
+  const wt=(parseFloat(c.price)*.05).toFixed(5);
+  const bo=(parseFloat(c.price)*1.1).toFixed(4);
+  const ph=c.phase?`<span class="ph ${c.phase.toLowerCase()}">${c.phase}</span>`:
+    `<span style="font-size:9px;color:var(--t3);font-family:var(--mono)">No market</span>`;
+  const own=c.you?'<span style="color:var(--gold);font-size:9px;font-family:var(--mono)">⭐ Your tile</span>':
+    c.owned?'<span style="color:var(--t3);font-size:9px;font-family:var(--mono)">Owned</span>':
+    '<span style="color:var(--accent);font-size:9px;font-family:var(--mono)">Available</span>';
+
+  const betSec=c.phase==='OPEN'?`
+    <div class="bs">
+      <div class="bst">Place Bet</div>
+      <div class="mbn">
+        <div class="mbr"><span class="mbc">${c.flag} ${c.market}</span>${ph}</div>
+        <div class="mbt">Threshold: <span class="tv2">${c.thr} vehicles</span></div>
+        <div class="bb" style="margin-top:7px"><div class="bbu" style="width:${c.under}%"></div><div class="bbo" style="width:${c.over}%"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:8px;font-family:var(--mono)">
+          <span style="color:var(--accent)">UNDER ${c.under}%</span>
+          <span style="color:var(--t3)">${c.pool} ETH pool</span>
+          <span style="color:var(--orange)">OVER ${c.over}%</span>
+        </div>
+      </div>
+      <div class="bcs">
+        <div class="bco bu${S.bet==='under'?' on':''}" id="bu" onclick="sBet('under')">UNDER<span class="bv">&lt;${c.thr}</span></div>
+        <div class="bco bov${S.bet==='over'?' on':''}" id="bov" onclick="sBet('over')">OVER<span class="bv">&gt;${c.thr}</span></div>
+      </div>
+      <div class="qbs">
+        <div class="qb" onclick="setA('0.01')">0.01</div>
+        <div class="qb" onclick="setA('0.05')">0.05</div>
+        <div class="qb" onclick="setA('0.10')">0.10</div>
+        <div class="qb" onclick="setA('0.50')">0.50</div>
+      </div>
+      <div class="iw">
+        <input class="ei" id="bamt" type="number" placeholder="0.01" min="0.001" step="0.001"
+          value="${S.amt}" oninput="updPay(this.value)">
+        <span class="es">ETH</span>
+      </div>
+      <div class="pe" id="paye"><span>Estimated payout</span><span class="pv">—</span></div>
+      <button class="btn btn-p bic" onclick="doBet()">Place Bet on Base</button>
+      <div class="fn">5% fee · pari-mutuel · no house edge</div>
+    </div>`:c.phase?`
+    <div class="bs">
+      <div style="background:var(--s2);border:1px solid var(--b1);border-radius:var(--r8);padding:13px;text-align:center">
+        <div style="font-size:18px;margin-bottom:7px">${c.phase==='LOCKED'?'🔒':'✅'}</div>
+        <div style="font-size:11px;font-weight:600;margin-bottom:3px">${c.phase==='LOCKED'?'Round Locked':'Round Resolved'}</div>
+        <div style="font-size:9px;font-family:var(--mono);color:var(--t3)">${c.phase==='LOCKED'?'Betting closed. AI counting...':'Winners paid. Next round soon.'}</div>
+      </div>
+    </div>`:'';
+
+  const actSec=!c.owned?`
+    <div class="hs2">
+      <div class="ht">Claim This Country</div>
+      <div style="background:var(--s2);border:1px solid var(--b1);border-radius:var(--r8);padding:10px;margin-bottom:10px;font-size:9px;color:var(--t3);font-family:var(--mono);line-height:1.7">
+        Claiming makes you a <span style="color:var(--accent)">revenue tile holder</span>. You earn proportional protocol fees. Anyone can buy you out at your declared price.
+      </div>
+      <div class="igl">Your declared price (ETH)</div>
+      <div class="iw" style="margin-bottom:7px">
+        <input class="ei" id="cprice" type="number" placeholder="${c.price}" min="0.01" step="0.01" value="${c.price}">
+        <span class="es">ETH</span>
+      </div>
+      <div style="font-size:8px;font-family:var(--mono);color:var(--t3);margin-bottom:9px">Weekly tax: ${wt} ETH (5%) · 1st tile free</div>
+      <button class="btn btn-p" onclick="doClaim()">Claim ${c.name}</button>
+    </div>`:c.you?`
+    <div class="hs2">
+      <div class="ht">Manage Your Tile</div>
+      <div class="ag">
+        <div class="ac" onclick="showSP()"><div class="ai">💲</div><div class="an">Set Price</div><div class="ad">Change declared price. +30% tax on increase.</div></div>
+        <div class="ac" onclick="txFees()"><div class="ai">💰</div><div class="an">Claim Fees</div><div class="ad">Withdraw protocol fee earnings.</div></div>
+        <div class="ac" onclick="showAD()"><div class="ai">⬆️</div><div class="an">Add Deposit</div><div class="ad">Top up to avoid foreclosure.</div></div>
+        <div class="ac" onclick="doAbandon()"><div class="ai">🚪</div><div class="an">Abandon</div><div class="ad">Give up tile, recover deposit.</div></div>
+      </div>
+      <div id="oa" style="margin-top:9px"></div>
+    </div>`:`
+    <div class="hs2">
+      <div class="ht">Force Buyout</div>
+      <div style="background:var(--s2);border:1px solid var(--b1);border-radius:var(--r8);padding:10px;margin-bottom:10px;font-size:9px;color:var(--t3);font-family:var(--mono);line-height:1.7">
+        Harberger rule: owner must sell at their declared price + 10% buyout fee.
+      </div>
+      <div class="ig" style="margin-bottom:10px">
+        <div class="ic"><div class="il">Declared</div><div class="iv">${c.price} ETH</div></div>
+        <div class="ic"><div class="il">Buyout Total</div><div class="iv" style="color:var(--orange)">${bo} ETH</div></div>
+      </div>
+      <button class="btn btn-r bic" onclick="doBuyout()">Force Buyout · ${bo} ETH</button>
+      <div class="fn">10% fee · 40% tile holders · 60% dev</div>
+    </div>`;
+
+  document.getElementById('dp').innerHTML=`
+    <div class="hero">
+      <div class="hfl">${c.flag}</div>
+      <div style="display:flex;align-items:flex-start;justify-content:space-between">
+        <div><div class="hti">${c.name}</div><div class="hsu">Tile #${c.id}</div></div>
+        ${own}
+      </div>
+    </div>
+    <div class="ig">
+      <div class="ic"><div class="il">Price</div><div class="iv">${c.owned?c.price+' ETH':'—'}</div></div>
+      <div class="ic"><div class="il">Wkly Tax</div><div class="iv" style="color:var(--t2)">${c.owned?wt+' ETH':'—'}</div></div>
+      <div class="ic"><div class="il">Market</div><div class="iv" style="font-size:11px">${ph}</div></div>
+      <div class="ic"><div class="il">Pool</div><div class="iv" style="color:var(--gold)">${parseFloat(c.pool)>0?c.pool+' ETH':'—'}</div></div>
+    </div>
+    ${betSec}
+    ${actSec}
+  `;
+}
+
+function sBet(s){
+  S.bet=s;
+  document.querySelectorAll('.bco').forEach(e=>e.classList.remove('on'));
+  const el=document.getElementById(s==='under'?'bu':'bov'); if(el) el.classList.add('on');
+}
+function setA(v){
+  S.amt=v;const i=document.getElementById('bamt');if(i){i.value=v;updPay(v);}
+}
+function updPay(v){
+  S.amt=v;
+  const pe=document.getElementById('paye'); if(!pe||!v||!S.bet) return;
+  const c=S.sel; if(!c) return;
+  const pool=parseFloat(c.pool)+parseFloat(v);
+  const myShare=(S.bet==='under'?c.under:c.over)/100;
+  const est=isFinite(pool)?(parseFloat(v)/(pool*myShare))*pool*.95:0;
+  pe.innerHTML=`<span>Estimated payout</span><span class="pv">${est>0?est.toFixed(4)+' ETH':'—'}</span>`;
+}
+
+function doBet(){
+  const c=S.sel; const amt=document.getElementById('bamt')?.value;
+  if(!S.bet){toast('Select UNDER or OVER','error');return;}
+  if(!amt||parseFloat(amt)<=0){toast('Enter bet amount','error');return;}
+  txPlaceBet(c,S.bet==='under',amt);
+}
+function doClaim(){
+  const c=S.sel; const p=document.getElementById('cprice')?.value||c.price;
+  txClaim(c,p);
+}
+function doBuyout(){txBuyout(S.sel);}
+function showSP(){
+  const oa=document.getElementById('oa');if(!oa)return;
+  oa.innerHTML=`<div style="background:var(--s2);border:1px solid var(--b1);border-radius:var(--r8);padding:11px">
+    <div class="igl">New declared price</div>
+    <div class="iw" style="margin-bottom:7px"><input class="ei" id="np" type="number" placeholder="${S.sel?.price}" min="0.01" step="0.01"><span class="es">ETH</span></div>
+    <div style="font-size:8px;font-family:var(--mono);color:var(--t3);margin-bottom:7px">30% tax on price increase</div>
+    <button class="btn btn-p btn-sm" onclick="doSP()">Confirm</button>
+  </div>`;
+}
+function doSP(){const p=document.getElementById('np')?.value;if(p)txSetPrice(S.sel,p);}
+function showAD(){toast('Send ETH to your tile contract to top up deposit','info');}
+function doAbandon(){if(confirm('Abandon tile? You will receive your remaining deposit back.'))toast('Abandon tx sent to Base','info');}
+
+/* ── PORTFOLIO ───────────────────────────────────────────── */
+function renderPortfolio(){
+  const pp=document.getElementById('pp');
+  if(!S.addr){
+    pp.innerHTML=`<div class="cp2"><div class="cpi">💼</div><div class="cpt">Connect Your Wallet</div><div class="cps">Connect to Base Mainnet to view your tiles, fees, and history.</div><button class="btn btn-p bic" onclick="openW()">⬡ Connect Wallet</button></div>`;
+    return;
+  }
+  const mine=CDATA.filter(c=>c.you);
+  const fees=0.0234, weekly=0.0089;
+  pp.innerHTML=`
+    <div class="sec">${shortA(S.addr)}<span class="sc">${mine.length} tiles</span></div>
+    <div class="ps">
+      <div class="pc"><div class="pl">Claimable Fees</div><div class="pv2" style="color:var(--green)">${fees} ETH</div><div class="psb">≈ $${(fees*3200).toFixed(0)}</div></div>
+      <div class="pc"><div class="pl">Balance</div><div class="pv2">${S.bal} ETH</div><div class="psb">Base Mainnet</div></div>
+      <div class="pc"><div class="pl">Wkly Earnings</div><div class="pv2" style="color:var(--gold)">${weekly} ETH</div><div class="psb">from ${mine.length} tiles</div></div>
+      <div class="pc"><div class="pl">Revenue Share</div><div class="pv2">${mine.length}/195</div><div class="psb">active tiles</div></div>
+    </div>
+    ${mine.map(c=>`
+    <div class="hc">
+      <div class="hct">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:19px">${c.flag}</span>
+          <div><div style="font-size:12px;font-weight:600">${c.name}</div><div class="hcl">${c.price} ETH declared</div></div>
+        </div>
+        <div style="text-align:right"><div class="hcf">${(Math.random()*.012+.004).toFixed(4)} ETH</div><div style="font-size:8px;font-family:var(--mono);color:var(--t3)">pending</div></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:9px;font-family:var(--mono);margin-bottom:3px"><span style="color:var(--t3)">Weekly tax</span><span style="color:var(--t2)">${(parseFloat(c.price)*.05).toFixed(4)} ETH</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:9px;font-family:var(--mono)"><span style="color:var(--t3)">Buyout at</span><span style="color:var(--t2)">${(parseFloat(c.price)*1.1).toFixed(3)} ETH</span></div>
+    </div>`).join('')}
+    <div style="padding:11px 14px;display:flex;flex-direction:column;gap:6px">
+      <button class="btn btn-p bic" onclick="txFees()">Claim All Fees · ${fees} ETH</button>
+      <button class="btn btn-g" onclick="window.open('${SCAN}/address/${S.addr}','_blank')">View on BaseScan ↗</button>
+    </div>`;
+}
+
+/* ── TABS ────────────────────────────────────────────────── */
+function stab(id,el){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.remove('on'));
+  const t=el instanceof Element?el:document.querySelectorAll('.tab')[['markets','country','portfolio'].indexOf(id)];
+  if(t)t.classList.add('on');
+  const p=document.getElementById('pane-'+id);if(p)p.classList.add('on');
+}
+
+/* ── WALLET ──────────────────────────────────────────────── */
+function openW(){document.getElementById('wmod').classList.add('on')}
+function closeW(){document.getElementById('wmod').classList.remove('on')}
+function wmodClick(e){if(e.target===document.getElementById('wmod'))closeW()}
+
+async function doConnect(type){
+  closeW();
+  if(!window.ethereum){toast('No wallet detected. Install MetaMask or Coinbase Wallet.','error');return;}
+  try{
+    const prov=new ethers.providers.Web3Provider(window.ethereum);
+    await prov.send('eth_requestAccounts',[]);
+    let net=await prov.getNetwork();
+    if(net.chainId!==BASE_ID){
+      toast('Switching to Base Mainnet...','info');
+      try{
+        await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x'+BASE_ID.toString(16)}]});
+      }catch(se){
+        if(se.code===4902){
+          await window.ethereum.request({method:'wallet_addEthereumChain',params:[{
+            chainId:'0x'+BASE_ID.toString(16),chainName:'Base',
+            nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},
+            rpcUrls:[BASE_RPC],blockExplorerUrls:[SCAN],
+          }]});
+        }else throw se;
+      }
+    }
+    const prov2=new ethers.providers.Web3Provider(window.ethereum);
+    const sign=prov2.getSigner();
+    const addr=await sign.getAddress();
+    const bal=parseFloat(ethers.utils.formatEther(await prov2.getBalance(addr))).toFixed(4);
+    S.prov=prov2;S.sign=sign;S.addr=addr;S.bal=bal;
+    updWUI();renderPortfolio();
+    toast('Connected: '+shortA(addr),'success');
+    window.ethereum.on('accountsChanged',ac=>{if(ac.length===0)discW();else{S.addr=ac[0];updWUI();renderPortfolio();}});
+    window.ethereum.on('chainChanged',()=>location.reload());
+  }catch(e){
+    toast(e?.message?.slice(0,70)||'Connection failed','error');
+  }
+}
+function discW(){
+  S={...S,wallet:null,addr:null,bal:null,prov:null,sign:null};
+  const b=document.getElementById('wbtn');
+  b.className='';b.textContent='⬡ Connect Wallet';b.onclick=openW;
+  renderPortfolio();
+}
+function updWUI(){
+  const b=document.getElementById('wbtn');
+  b.className='conn';
+  b.innerHTML=`<div class="wdot"></div>${shortA(S.addr)} · ${S.bal} ETH`;
+  b.onclick=()=>{if(confirm('Disconnect?'))discW();};
+}
+function shortA(a){return a?a.slice(0,6)+'…'+a.slice(-4):'';}
+
+/* ── TRANSACTIONS ────────────────────────────────────────── */
+async function reqW(){if(!S.sign){openW();return false;}return true;}
+function openTx(t){
+  const m=document.getElementById('txmod');m.classList.add('on');
+  document.getElementById('txt').textContent=t;
+  document.getElementById('txs').textContent='Confirm in your wallet...';
+  document.getElementById('txh').innerHTML='';
+  document.getElementById('txsp').style.display='block';
+}
+function closeTx(){document.getElementById('txmod').classList.remove('on')}
+async function sendTx(title,prms){
+  if(!await reqW())return;
+  openTx(title);
+  try{
+    const tx=await prms;
+    document.getElementById('txs').textContent='Submitted. Waiting for confirmation...';
+    document.getElementById('txh').innerHTML=`<a href="${SCAN}/tx/${tx.hash}" target="_blank">View on BaseScan ↗</a>`;
+    const r=await tx.wait();
+    document.getElementById('txt').textContent='✓ Confirmed';
+    document.getElementById('txs').textContent=`Block ${r.blockNumber}`;
+    document.getElementById('txsp').style.display='none';
+    toast(title+' confirmed!','success');
+    setTimeout(()=>closeTx(),2200);
+    return r;
+  }catch(e){
+    closeTx();
+    toast((e?.reason||e?.data?.message||e?.message||'Transaction failed').slice(0,75),'error');
+    return null;
+  }
+}
+function getC(){return new ethers.Contract(CONTRACT,ABI,S.sign);}
+function txClaim(c,p){sendTx(`Claiming ${c.name}`,getC().claimCountry(c.id,ethers.utils.parseEther(p),{value:ethers.utils.parseEther((parseFloat(p)*.1).toFixed(6))}));}
+function txPlaceBet(c,u,a){sendTx(`Bet ${u?'UNDER':'OVER'} on ${c.name}`,getC().placeBet(c.id,u,{value:ethers.utils.parseEther(a.toString())}));}
+function txBuyout(c){sendTx(`Buyout ${c.name}`,getC().buyout(c.id,{value:ethers.utils.parseEther((parseFloat(c.price)*1.1).toFixed(6))}));}
+function txFees(){sendTx('Claiming Fees',getC().claimFees());}
+function txSetPrice(c,p){
+  const diff=parseFloat(p)-parseFloat(c.price);
+  const fee=diff>0?ethers.utils.parseEther((diff*.3).toFixed(6)):ethers.BigNumber.from(0);
+  sendTx(`Set price for ${c.name}`,getC().setPrice(c.id,ethers.utils.parseEther(parseFloat(p).toFixed(6)),{value:fee}));
+}
+
+/* ── TOAST ───────────────────────────────────────────────── */
+function toast(msg,type='info'){
+  const c=document.getElementById('toasts');
+  const icons={success:'✓',error:'✕',info:'ℹ'};
+  const d=document.createElement('div');
+  d.className=`ti ${type}`;
+  d.innerHTML=`<span class="tic">${icons[type]}</span>${msg}`;
+  c.appendChild(d);
+  setTimeout(()=>{d.style.opacity='0';d.style.transition='opacity .3s';setTimeout(()=>d.remove(),300);},3500);
+}
+
+/* ── ROUND TIMER ─────────────────────────────────────────── */
+let tsec=14*60+32;
+setInterval(()=>{
+  tsec=Math.max(0,tsec-1);
+  const m=Math.floor(tsec/60),s=tsec%60;
+  const el=document.getElementById('h-tm');if(el)el.textContent=`${m}:${s.toString().padStart(2,'0')}`;
+  const pct=((30*60-tsec)/(30*60)*100).toFixed(1);
+  const b=document.getElementById('rprog');if(b)b.style.width=pct+'%';
+  if(tsec===0){tsec=30*60;toast('🔒 Round locked! YOLOv8 counting...','info');}
+},1000);
+
+setInterval(()=>{
+  const el=document.getElementById('lvc');
+  if(el)el.textContent=(247+Math.floor(Math.random()*40-20))+' vehicles';
+},3000);
+
+/* ── INIT ────────────────────────────────────────────────── */
+buildMap();
+renderMarkets();
+
+setTimeout(async()=>{
+  if(window.ethereum){
+    const acs=await window.ethereum.request({method:'eth_accounts'}).catch(()=>[]);
+    if(acs.length>0){
+      try{
+        const p=new ethers.providers.Web3Provider(window.ethereum);
+        const net=await p.getNetwork();
+        if(net.chainId===BASE_ID){
+          const sg=p.getSigner();
+          const addr=await sg.getAddress();
+          const bal=parseFloat(ethers.utils.formatEther(await p.getBalance(addr))).toFixed(4);
+          S.prov=p;S.sign=sg;S.addr=addr;S.bal=bal;
+          updWUI();renderPortfolio();
+        }
+      }catch(e){}
+    }
+  }
+},600);
+</script>
+</body>
+</html>
